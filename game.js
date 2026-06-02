@@ -590,11 +590,8 @@ function renderGatePuzzle() {
       ${runeButtons("gate-rune", ["Moon", "Star", "Leaf"])}
       <button class="secondary wide" type="button" data-action="reset-gate">Reset</button>
     `,
-    imagePath("gate_of_years"),
-    "Gatekeeper",
-    null,
     imagePath("gatekeeper"),
-    { figureClass: "gatekeeper-figure" },
+    "Gatekeeper",
   );
 }
 
@@ -627,11 +624,8 @@ function renderGatekeeper() {
   app.innerHTML = layout(
     dialogue(null, "Gatekeeper Test", "The Gatekeeper recognizes the song."),
     button("Trust Your Friends", "gatekeeper-continue"),
-    imagePath("gate_of_years"),
-    "Gatekeeper",
-    null,
     imagePath("gatekeeper"),
-    { figureClass: "gatekeeper-figure" },
+    "Gatekeeper",
   );
 }
 

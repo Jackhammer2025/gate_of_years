@@ -31,9 +31,14 @@ const runes = {
 const runeAudio = Object.fromEntries(
   Object.entries(runes).map(([rune, config]) => [rune, new Audio(config.note)]),
 );
+const longRuneAudio = Object.fromEntries(
+  Object.keys(runes).map((rune) => [rune, new Audio(audioPath(`${rune.toLowerCase()}_note_long`))]),
+);
+const longRuneAudioAvailable = Object.fromEntries(Object.keys(runes).map((rune) => [rune, null]));
 
 const mainThemeVolume = 0.23;
-const puzzleThemeVolume = 0.05;
+const puzzleThemeVolume = 0.02;
+const runeSequenceDelay = 1100;
 const gateSong = ["Moon", "Star", "Leaf"];
 const forestSpots = [
   { id: "moss", correct: false, message: "Only a firefly.", x: 19, y: 34 },
@@ -72,6 +77,20 @@ function setMainThemeVolume(volume) {
   mainTheme.volume = state.muted ? 0 : volume;
 }
 
+function pauseMainThemeForPuzzle() {
+  cancelMainThemeFade();
+  mainTheme.pause();
+  mainTheme.volume = state.muted ? 0 : puzzleThemeVolume;
+}
+
+function resumeMainThemeAfterPuzzle() {
+  cancelMainThemeFade();
+  if (state.muted || isBirthdayScreen()) return;
+  mainTheme.volume = mainThemeVolume;
+  mainTheme.muted = false;
+  mainTheme.play().catch(() => {});
+}
+
 function toggleMute() {
   state.muted = !state.muted;
   mainTheme.muted = state.muted;
@@ -102,6 +121,7 @@ function resetGameState({ generateSequence = true } = {}) {
 
 function startGame() {
   resetGameState({ generateSequence: false });
+  unlockAudio();
   playMainTheme();
   setScreen("bagelVideo");
 }
@@ -131,27 +151,64 @@ function hasRune(rune) {
   return state.collected.includes(rune);
 }
 
-function playRuneNote(rune) {
+async function playRuneNote(rune) {
   const runeName = rune[0].toUpperCase() + rune.slice(1).toLowerCase();
   if (state.muted) return Promise.resolve();
   if (state.screen === "ending" || state.screen === "endingMessage") return Promise.resolve();
   stopActiveRuneNote();
-  const audio = runeAudio[runeName];
-  audio.currentTime = 0;
-  audio.volume = Math.min(runes[runeName].volume, 1);
-  activeRuneAudio = audio;
-  audio.addEventListener("ended", () => {
-    if (activeRuneAudio === audio) activeRuneAudio = null;
-  }, { once: true });
-  return audio.play().catch(() => {});
+  const primaryAudio = longRuneAudioAvailable[runeName] === false ? runeAudio[runeName] : longRuneAudio[runeName];
+
+  try {
+    await playAudioElement(primaryAudio);
+    if (primaryAudio === longRuneAudio[runeName]) {
+      longRuneAudioAvailable[runeName] = true;
+    }
+  } catch {
+    if (primaryAudio === longRuneAudio[runeName]) {
+      longRuneAudioAvailable[runeName] = false;
+      await playAudioElement(runeAudio[runeName]).catch(() => {});
+    }
+  }
 }
 
 async function playRuneSequence(sequence) {
   for (const rune of sequence) {
     if (state.screen === "ending" || state.screen === "endingMessage") break;
     await playRuneNote(rune);
-    await wait(520);
+    await wait(runeSequenceDelay);
   }
+}
+
+async function playAudioElement(audio) {
+  audio.pause();
+  audio.currentTime = 0;
+  audio.volume = 1;
+  activeRuneAudio = audio;
+  audio.addEventListener("ended", () => {
+    if (activeRuneAudio === audio) activeRuneAudio = null;
+  }, { once: true });
+  await audio.play();
+}
+
+function unlockAudio() {
+  if (state.muted) return;
+  [...Object.values(runeAudio), ...Object.values(longRuneAudio)].forEach((audio) => {
+    const originalMuted = audio.muted;
+    const originalVolume = audio.volume;
+    audio.muted = true;
+    audio.volume = 0;
+    audio.play()
+      .then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = originalMuted;
+        audio.volume = originalVolume || 1;
+      })
+      .catch(() => {
+        audio.muted = originalMuted;
+        audio.volume = originalVolume || 1;
+      });
+  });
 }
 
 function stopActiveRuneNote() {
@@ -385,7 +442,7 @@ function renderJackVideo() {
 }
 
 function renderMonrrickVideo() {
-  setMainThemeVolume(puzzleThemeVolume);
+  setMainThemeVolume(mainThemeVolume);
   app.innerHTML = `
     <section class="video-scene">
       <video
@@ -525,7 +582,7 @@ function renderGlade() {
     </div>
   `;
 
-  setMainThemeVolume(puzzleThemeVolume);
+  pauseMainThemeForPuzzle();
   app.innerHTML = layout(
     dialogue(spirits.monrrick, "Sound Memory", "The Gate remembers a song. Listen carefully.", extra),
     `
@@ -541,8 +598,8 @@ function renderGlade() {
   );
 }
 
-function chooseSongRune(rune) {
-  playRuneNote(rune);
+async function chooseSongRune(rune) {
+  await playRuneNote(rune);
   state.songInput.push(rune);
 
   if (state.songInput.length < state.gateSongSequence.length) {
@@ -555,8 +612,8 @@ function chooseSongRune(rune) {
     collectRune("Leaf");
     state.log = "Wisdom remembers the pattern.";
     state.songInput = [];
-    playRuneNote("Leaf");
-    setMainThemeVolume(mainThemeVolume);
+    await playRuneNote("Leaf");
+    resumeMainThemeAfterPuzzle();
     setScreen("leafReward");
     return;
   }
@@ -577,7 +634,7 @@ function renderLeafReward() {
 }
 
 function renderGatePuzzle() {
-  setMainThemeVolume(puzzleThemeVolume);
+  pauseMainThemeForPuzzle();
   const extra = `
     <div class="rune-board">
       <div class="progress-row">${progressSlots(state.gateInput)}</div>
@@ -596,7 +653,7 @@ function renderGatePuzzle() {
 }
 
 async function chooseGateRune(rune) {
-  playRuneNote(rune);
+  await playRuneNote(rune);
   state.gateInput.push(rune);
 
   if (state.gateInput.length < state.gateSongSequence.length) {
@@ -607,7 +664,7 @@ async function chooseGateRune(rune) {
 
   if (matches(state.gateInput, state.gateSongSequence)) {
     state.log = "";
-    setMainThemeVolume(mainThemeVolume);
+    resumeMainThemeAfterPuzzle();
     state.screen = "gatekeeper";
     state.gateInput = [];
     render();

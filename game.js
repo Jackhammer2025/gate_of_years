@@ -350,6 +350,40 @@ function finishMonrrickVideo() {
   setScreen("glade");
 }
 
+function finishJackVideo() {
+  if (state.screen !== "jackVideo") return;
+  setScreen("river");
+}
+
+function renderJackVideo() {
+  app.innerHTML = `
+    <section class="video-scene">
+      <video
+        class="intro-video"
+        src="assets/video/jack_intro.mp4"
+        autoplay
+        muted
+        playsinline
+        preload="auto"
+      ></video>
+      <div class="video-shade"></div>
+      <div class="video-actions">
+        <button class="secondary" type="button" data-action="skip-jack-video">Continue</button>
+      </div>
+    </section>
+  `;
+
+  const video = app.querySelector(".intro-video");
+  if (!video) {
+    finishJackVideo();
+    return;
+  }
+
+  video.addEventListener("ended", finishJackVideo, { once: true });
+  video.addEventListener("error", finishJackVideo, { once: true });
+  video.play().catch(finishJackVideo);
+}
+
 function renderMonrrickVideo() {
   setMainThemeVolume(puzzleThemeVolume);
   app.innerHTML = `
@@ -714,6 +748,7 @@ function render() {
     mission: renderMission,
     forest: renderForest,
     moonReward: renderMoonReward,
+    jackVideo: renderJackVideo,
     river: renderRiver,
     starReward: renderStarReward,
     glade: renderGlade,
@@ -736,6 +771,7 @@ app.addEventListener("click", (event) => {
   const { action, value } = buttonElement.dataset;
   if (action === "start") startGame();
   if (action === "skip-video") finishBagelVideo();
+  if (action === "skip-jack-video") finishJackVideo();
   if (action === "skip-monrrick-video") finishMonrrickVideo();
   if (action === "to-forest") {
     state.log = "";
@@ -744,7 +780,7 @@ app.addEventListener("click", (event) => {
   if (action === "moon-hotspot") findMoonRune(value);
   if (action === "to-river") {
     state.log = "";
-    setScreen("river");
+    setScreen("jackVideo");
   }
   if (action === "river-choice") chooseRiver(value);
   if (action === "to-glade") {
